@@ -1,0 +1,11 @@
+module robot_msgs
+{
+
+struct Header
+{
+    uint64 stamp;
+    uint32 seq;
+    string frame_id;
+};
+
+};

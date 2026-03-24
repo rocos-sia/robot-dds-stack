@@ -1,0 +1,20 @@
+#include "../common/Header.idl"
+
+module robot_msgs
+{
+
+struct MoveJRequest
+{
+    Header header;
+
+    double pos[14];
+    double vel[14];
+    double acc[14];
+};
+
+struct MoveJResponse
+{
+    boolean success;
+};
+
+};

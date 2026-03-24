@@ -1,0 +1,13 @@
+#include "../common/Header.idl"
+
+module robot_msgs
+{
+
+struct ArmServoCommand
+{
+    Header header;
+
+    double servo_cmd[14];
+};
+
+};

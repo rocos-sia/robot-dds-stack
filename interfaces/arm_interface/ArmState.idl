@@ -1,0 +1,22 @@
+#include "../common/Header.idl"
+
+module robot_msgs
+{
+
+struct ArmState
+{
+    Header header;
+
+    double q[14];
+    double dq[14];
+    double tau[14];
+    double load[14];
+
+    int8 mode[14];
+    int8 status[14];
+
+    int32 temperature[14];
+    uint16 error_code[14];
+};
+
+};
