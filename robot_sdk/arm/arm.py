@@ -7,17 +7,20 @@ import numpy as np
 # 注意：这里假设msg_bindings目录在父目录中
 import sys
 import os
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-
-from msg_bindings.robot_msgs import (
-    Header,
+# sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from robot_sdk.msg_bindings.kungshu_msgs.msg import Header, Time
+from robot_sdk.msg_bindings.kungshu_msgs.msg import (
+    
     ArmServoCommand,
     ArmState,
     MoveJRequest,
     MoveJResponse,
     SetEnableRequest,
-    SetEnableResponse
+    SetEnableResponse,
+
 )
+
+from robot_sdk.msg_bindings.std_msgs import Header
 
 # 导入DDS客户端
 from ..dds_client import dds_client
@@ -38,16 +41,17 @@ class Arm:
         
         # 定义Topic名称（与ROS2端保持一致的关键配置！）
         # 注意：这里使用绝对路径，确保与ROS2节点完全匹配
-        self._cmd_topic = f"/{arm_id}/command"           # 发送指令的Topic
-        self._state_topic = f"/{arm_id}/state"           # 接收状态的Topic
-        self._movej_service_topic = f"/{arm_id}/movej"   # 运动服务
-        self._enable_service_topic = f"/{arm_id}/enable" # 使能服务
-        
-        # 创建DDS Writer/Reader
-        self._cmd_writer = dds_client.create_writer(
-            self._cmd_topic, 
-            ArmServoCommand
-        )
+        # self._cmd_topic = f"/command"           # 发送指令的Topic
+        self._state_topic = f"rt/states"           # 接收状态的Topic
+        # self._movej_service_topic = f"/move_j_command"   # 运动服务
+        # self._enable_service_topic = f"/enable" # 使能服务
+    
+        self._enable_service_base = "set_enable_service"
+        # # 创建DDS Writer/Reader
+        # self._cmd_writer = dds_client.create_writer(
+        #     self._cmd_topic, 
+        #     ArmServoCommand
+        # )
         
         # 状态读取器（绑定回调）
         self._state_reader = dds_client.create_reader(
@@ -62,19 +66,24 @@ class Arm:
         self._state_callbacks = []
         
         # 服务相关（简化的服务调用，实际生产环境需要更完整的实现）
-        self._service_lock = threading.Lock()
-        self._service_responses = {}
+        # self._service_lock = threading.Lock()
+        # self._service_responses = {}
         
         print(f"[Arm SDK] 机械臂 '{arm_id}' 初始化完成")
-        print(f"  - 命令Topic: {self._cmd_topic}")
+        # print(f"  - 命令Topic: {self._cmd_topic}")
         print(f"  - 状态Topic: {self._state_topic}")
     
     def _get_new_header(self) -> Header:
-        """生成新的消息头"""
-        self._seq_num += 1
-        # 使用当前时间戳（纳秒）
-        stamp = int(time.time() * 1e9)
-        return Header(stamp=stamp, seq=self._seq_num, frame_id=self.arm_id)
+        """生成符合 IDL 定义的消息头"""
+        t = time.time()
+        seconds = int(t)
+        nanoseconds = int((t - seconds) * 1e9)
+        
+        # 根据 _SetEnable.py 定义：Header(stamp: Time, frame_id: str)
+        return Header(
+            stamp=Time(sec=seconds, nanosec=nanoseconds), 
+            frame_id=self.arm_id
+        )
     
     def _on_state_update(self, state: ArmState):
         """内部方法：处理接收到的状态消息"""
@@ -89,37 +98,52 @@ class Arm:
                 print(f"[Arm SDK] 状态回调执行错误: {e}")
     
     def enable(self, timeout: float = 5.0) -> Tuple[bool, str]:
-        """使能机械臂
+        """发送使能请求
         
         Args:
-            timeout: 超时时间（秒）
+            timeout: 等待响应的超时时间（秒）
             
         Returns:
-            (成功标志, 消息)
+            (成功标志, 消息字符串)
         """
-        print(f"[{self.arm_id}] 发送使能命令...")
-        
-        # 创建请求消息
+        # 直接构造 SetEnableRequest 请求对象
         req = SetEnableRequest(
             header=self._get_new_header(),
             enable=True
         )
+        print(f"[DEBUG] 准备发送的请求: enable={req.enable}, header stamp={req.header.stamp}")
+        # 调用服务，直接使用 SetEnableRequest 和 SetEnableResponse 类型
+        response = dds_client.call_service(
+            topic_prefix=self._enable_service_base, # 即 "set_enable_service"
+            request_data=req,
+            reply_type=SetEnableResponse, # 注意：这里使用原始的响应类型
+            timeout=timeout
+        )
         
-        # 简化的服务调用（实际需要实现请求-响应机制）
-        # 这里假设直接发送并返回成功
-        # 生产环境中需要等待响应
-        return True, "使能命令已发送"
+        if response:
+            # 响应对象本身就是 SetEnableResponse
+            return response.success, response.message
+        return False, "服务调用超时"
     
-    def disable(self) -> Tuple[bool, str]:
-        """下使能机械臂"""
-        print(f"[{self.arm_id}] 发送下使能命令...")
-        
+    def disable(self, timeout: float = 5.0) -> Tuple[bool, str]:
+        """发送去使能请求"""
+        # 直接构造 SetEnableRequest 请求对象
         req = SetEnableRequest(
             header=self._get_new_header(),
             enable=False
         )
         
-        return True, "下使能命令已发送"
+        # 调用服务
+        response = dds_client.call_service(
+            topic_prefix=self._enable_service_base,
+            request_data=req,
+            reply_type=SetEnableResponse, # 注意：这里使用原始的响应类型
+            timeout=timeout
+        )
+        
+        if response:
+            return response.success, response.message
+        return False, "服务调用超时"
     
     def move_j(self, 
                target_pos: List[float], 
@@ -149,12 +173,12 @@ class Arm:
             raise ValueError("速度和加速度必须是14维")
         
         # 创建运动请求
-        req = MoveJRequest(
-            header=self._get_new_header(),
-            pos=target_pos,
-            vel=target_vel,
-            acc=target_acc
-        )
+        # req = MoveJRequest(
+        #     header=self._get_new_header(),
+        #     pos=target_pos,
+        #     vel=target_vel,
+        #     acc=target_acc
+        # )
         
         print(f"[{self.arm_id}] 发送MoveJ命令:")
         print(f"  目标位置: {target_pos[:3]}...")
@@ -177,13 +201,13 @@ class Arm:
             raise ValueError(f"伺服指令必须是14维，当前维度: {len(cmd)}")
         
         # 创建伺服指令消息
-        msg = ArmServoCommand(
-            header=self._get_new_header(),
-            servo_cmd=cmd
-        )
+        # msg = ArmServoCommand(
+        #     header=self._get_new_header(),
+        #     servo_cmd=cmd
+        # )
         
         # 发送指令
-        self._cmd_writer.write(msg)
+        # self._cmd_writer.write(msg)
         
         # 可选：打印调试信息（高频时建议关闭）
         # print(f"[{self.arm_id}] 伺服控制: {cmd[:3]}...")
@@ -244,7 +268,8 @@ class Arm:
         
         # 检查时间戳（假设状态以至少1Hz频率发布）
         current_time_ns = int(time.time() * 1e9)
-        time_diff_ns = current_time_ns - state.header.stamp
+        stamp_ns = state.header.stamp.sec * 1_000_000_000 + state.header.stamp.nanosec
+        time_diff_ns = current_time_ns - stamp_ns
         
         # 如果1秒内收到过消息，认为连接正常
         return time_diff_ns < 1e9

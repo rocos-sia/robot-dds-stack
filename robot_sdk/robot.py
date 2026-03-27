@@ -45,4 +45,4 @@ class Robot:
 
 
 # 创建全局默认实例（可选）
-default_robot = Robot()
+# default_robot = Robot()

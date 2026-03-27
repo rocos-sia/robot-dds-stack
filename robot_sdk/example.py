@@ -55,11 +55,11 @@ def main():
         print("  3. DDS域ID是否一致")
         return
     
-    # 5. 使能机械臂
-    print("\n5. 使能机械臂...")
-    success, message = arm.enable()
-    print(f"  结果: {success}, 消息: {message}")
-    time.sleep(2)
+    # # 5. 使能机械臂
+    # print("\n5. 使能机械臂...")
+    # success, message = arm.enable()
+    # print(f"  结果: {success}, 消息: {message}")
+    # time.sleep(2)
     
     # 6. 获取当前状态
     print("\n6. 获取当前状态...")
